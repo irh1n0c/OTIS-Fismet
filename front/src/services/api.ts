@@ -68,7 +68,7 @@ export const subirReporte = async (formData: FormData): Promise<ISubirReporteRes
   });
   return response.data; // Devuelve { msg: '...', bloque: {...} }
 };
-export const obtenerBloquesRecientes = async (limit = 5): Promise<IBloque[]> => {
+export const obtenerBloquesRecientes = async (limit = 10): Promise<IBloque[]> => {
   try {
     const response = await apiClient.get<IBloque[]>('/api/reportes/recientes', {
       params: { limit }
@@ -91,7 +91,7 @@ export const obtenerBloquesRecientes = async (limit = 5): Promise<IBloque[]> => 
   throw new Error('Respuesta inválida del servidor: se esperaba un array de bloques');
 };
 
-export const obtenerReportes = async (limit = 5): Promise<IBloque[]> => {
+export const obtenerReportes = async (limit = 10): Promise<IBloque[]> => {
   return obtenerBloquesRecientes(limit);
 };
 

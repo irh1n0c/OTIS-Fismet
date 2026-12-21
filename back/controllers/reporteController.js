@@ -87,17 +87,17 @@ exports.crearReporte = async (req, res) => {
 
 
 /**
- * @desc    Obtener los últimos bloques creados (por defecto 5)
+ * @desc    Obtener los últimos bloques creados o actualizados (por defecto 10)
  * @route   GET /api/reportes/recientes
  * @access  Public
  */
 exports.obtenerBloquesRecientes = async (req, res) => {
   try {
     const rawLimit = parseInt(req.query.limit, 10);
-    const limit = !Number.isNaN(rawLimit) && rawLimit > 0 ? rawLimit : 5;
+    const limit = !Number.isNaN(rawLimit) && rawLimit > 0 ? rawLimit : 10;
 
     const bloques = await Bloque.find()
-      .sort({ createdAt: -1, _id: -1 })
+      .sort({ updatedAt: -1, createdAt: -1, _id: -1 })
       .limit(limit);
 
     res.json(bloques);
@@ -116,9 +116,9 @@ exports.obtenerReportes = async (req, res) => {
   try {
     if (req.query.recientes !== undefined) {
       const rawRecientes = parseInt(req.query.recientes, 10);
-      const limitRecientes = !Number.isNaN(rawRecientes) && rawRecientes > 0 ? rawRecientes : 5;
+      const limitRecientes = !Number.isNaN(rawRecientes) && rawRecientes > 0 ? rawRecientes : 10;
       const bloques = await Bloque.find()
-        .sort({ createdAt: -1, _id: -1 })
+        .sort({ updatedAt: -1, createdAt: -1, _id: -1 })
         .limit(limitRecientes);
       return res.json(bloques);
     }

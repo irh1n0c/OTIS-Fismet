@@ -6,6 +6,27 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+export const getAnioActual = (): string => String(new Date().getFullYear());
+
+export const formatearCodigoEquipo = (
+  codigoBase: string,
+  anio: string = getAnioActual()
+): string => {
+  const limpio = codigoBase.trim();
+  if (!limpio) return '';
+  const sufijo = `-${anio}`;
+  return limpio.endsWith(sufijo) ? limpio : `${limpio}${sufijo}`;
+};
+
+export const extraerCodigoBase = (
+  codigoCompleto: string,
+  anio: string = getAnioActual()
+): string => {
+  const limpio = codigoCompleto.trim();
+  const sufijo = `-${anio}`;
+  return limpio.endsWith(sufijo) ? limpio.slice(0, -sufijo.length) : limpio;
+};
+
 export const isHeicImage = (file: File): boolean => {
   return /\.(heic|heif)$/i.test(file.name) || file.type === 'image/heic' || file.type === 'image/heif';
 }

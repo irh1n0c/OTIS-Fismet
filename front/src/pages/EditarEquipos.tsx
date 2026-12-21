@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import imageCompression from 'browser-image-compression';
-import { isHeicImage, normalizeImageFile } from '@/lib/utils';
+import { isHeicImage, normalizeImageFile, getAnioActual, formatearCodigoEquipo, extraerCodigoBase } from '@/lib/utils';
 import { eliminarEquipo } from "../services/api";
 
 import {
@@ -87,7 +87,9 @@ export function GestionEquipos() {
   const codigoEquipoFromURL = searchParams.get("codigoEquipo");
 
   /* ---------- STATES ---------- */
+  const anioActual = getAnioActual();
   const [codigoEquipo, setCodigoEquipo] = useState("");
+  const [codigoEquipoEdicion, setCodigoEquipoEdicion] = useState("");
   const [metrologo, setMetrologo] = useState("");
   const [observaciones, setObservaciones] = useState("");
 
@@ -112,7 +114,7 @@ export function GestionEquipos() {
   useEffect(() => {
     if (!codigoEquipoFromURL) return;
 
-    setCodigoEquipo(codigoEquipoFromURL);
+    setCodigoEquipo(extraerCodigoBase(codigoEquipoFromURL, anioActual));
     buscarEquipo(codigoEquipoFromURL);
   }, [codigoEquipoFromURL]);
 
@@ -134,6 +136,8 @@ export function GestionEquipos() {
         departamento: bloque.departamento
       });
       setEquipoData(reporte as Equipo);
+      setCodigoEquipo(extraerCodigoBase(reporte.codigoEquipo, anioActual));
+      setCodigoEquipoEdicion(extraerCodigoBase(reporte.codigoEquipo, anioActual));
       setMetrologo(reporte.metrologo);
       setObservaciones(reporte.observaciones || "");
       setImagenesActuales(reporte.imagenesEquipo || []);
@@ -168,11 +172,12 @@ export function GestionEquipos() {
 
   const handleBuscar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!codigoEquipo.trim()) {
+    const codigoCompleto = formatearCodigoEquipo(codigoEquipo, anioActual);
+    if (!codigoCompleto) {
       setError("Por favor ingresa un código de equipo");
       return;
     }
-    await buscarEquipo(codigoEquipo);
+    await buscarEquipo(codigoCompleto);
   };
 
   const handleInputChange = (
@@ -276,7 +281,7 @@ export function GestionEquipos() {
   }, [imagenesPreview]);
 
   const handleEliminar = async () => {
-    const codigo = codigoEquipo.trim();
+    const codigo = equipoData?.codigoEquipo || formatearCodigoEquipo(codigoEquipo, anioActual);
     if (!codigo) return;
 
     setLoading(true);
@@ -288,6 +293,7 @@ export function GestionEquipos() {
       await eliminarEquipo(bloque._id, reporte._id);
       setSuccess(`Reporte del equipo "${codigo}" eliminado correctamente.`);
       setCodigoEquipo("");
+      setCodigoEquipoEdicion("");
       setIsUpdateMode(false);
       setEquipoData(null);
       setBloqueData(null);
@@ -320,9 +326,19 @@ export function GestionEquipos() {
       setLoading(true);
 
       if (isUpdateMode && bloqueData && equipoData) {
+        const codigoEditadoTieneAnioActual = equipoData.codigoEquipo.endsWith(`-${anioActual}`);
+        const codigoFinal = codigoEditadoTieneAnioActual
+          ? formatearCodigoEquipo(codigoEquipoEdicion, anioActual)
+          : codigoEquipoEdicion.trim();
+
+        if (!codigoFinal) {
+          setError("El código de equipo es obligatorio");
+          return;
+        }
+
         // MODO ACTUALIZACIÓN
         const datosActualizar = {
-          codigoEquipo: codigoEquipo !== equipoData.codigoEquipo ? codigoEquipo : undefined,
+          codigoEquipo: codigoFinal !== equipoData.codigoEquipo ? codigoFinal : undefined,
           metrologo: metrologo !== equipoData.metrologo ? metrologo : undefined,
           observaciones: observaciones !== (equipoData.observaciones || "") ? observaciones : undefined,
         };
@@ -354,7 +370,7 @@ export function GestionEquipos() {
           }
 
           // Agregar código para identificar el reporte
-          formDataImages.append("codigoEquipo", codigoEquipo);
+          formDataImages.append("codigoEquipo", datosActualizar.codigoEquipo || equipoData.codigoEquipo);
 
           // Hacer una única llamada
           const respuestaActualizacion = await anadirImagenesReporte(formDataImages);
@@ -374,7 +390,11 @@ export function GestionEquipos() {
         setSuccess(Object.keys(datosLimpios).length > 0 || imagenesAEliminar.length > 0 || (imagenes && imagenes.length > 0) ? "Equipo actualizado correctamente" : "No hay cambios para guardar");
 
         // Actualizar el estado local
-        if (datosActualizar.codigoEquipo) setCodigoEquipo(datosActualizar.codigoEquipo);
+        if (datosActualizar.codigoEquipo) {
+          setEquipoData({ ...equipoData, codigoEquipo: datosActualizar.codigoEquipo });
+          setCodigoEquipo(extraerCodigoBase(datosActualizar.codigoEquipo, anioActual));
+          setCodigoEquipoEdicion(extraerCodigoBase(datosActualizar.codigoEquipo, anioActual));
+        }
         if (datosActualizar.metrologo) setMetrologo(datosActualizar.metrologo);
         if (datosActualizar.observaciones) setObservaciones(datosActualizar.observaciones);
 
@@ -411,13 +431,22 @@ export function GestionEquipos() {
             <div className="space-y-2">
               <Label htmlFor="codigoEquipo">Código de Equipo</Label>
               <div className="flex gap-2">
-                <Input
-                  id="codigoEquipo"
-                  value={codigoEquipo}
-                  onChange={handleCodigoEquipoChange}
-                  placeholder="Ej: 2121"
-                  disabled={loading}
-                />
+                <div className="flex flex-1 min-w-0">
+                  <Input
+                    id="codigoEquipo"
+                    value={codigoEquipo}
+                    onChange={handleCodigoEquipoChange}
+                    placeholder="Ej: 2121"
+                    disabled={loading}
+                    className="rounded-r-none border-r-0 focus-visible:z-10"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex items-center px-3 h-10 rounded-r-md border border-input bg-slate-100 text-slate-600 text-sm font-medium select-none shrink-0"
+                  >
+                    -{anioActual}
+                  </span>
+                </div>
                 <Button
                   type="submit"
                   disabled={loading || !codigoEquipo.trim()}
@@ -453,12 +482,30 @@ export function GestionEquipos() {
               {/* Código de Equipo */}
               <div className="space-y-2">
                 <Label htmlFor="codigo">Código de Equipo</Label>
-                <Input
-                  id="codigo"
-                  value={codigoEquipo}
-                  onChange={(e) => setCodigoEquipo(e.target.value)}
-                  required
-                />
+                {equipoData?.codigoEquipo.endsWith(`-${anioActual}`) ? (
+                  <div className="flex">
+                    <Input
+                      id="codigo"
+                      value={codigoEquipoEdicion}
+                      onChange={(e) => setCodigoEquipoEdicion(e.target.value)}
+                      required
+                      className="rounded-r-none border-r-0 focus-visible:z-10"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex items-center px-3 h-10 rounded-r-md border border-input bg-slate-100 text-slate-600 text-sm font-medium select-none shrink-0"
+                    >
+                      -{anioActual}
+                    </span>
+                  </div>
+                ) : (
+                  <Input
+                    id="codigo"
+                    value={codigoEquipoEdicion}
+                    onChange={(e) => setCodigoEquipoEdicion(e.target.value)}
+                    required
+                  />
+                )}
               </div>
 
               {/* Metrólogo */}

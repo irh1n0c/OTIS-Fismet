@@ -12,7 +12,7 @@ import {
 } from '../services/api';
 import imageCompression from 'browser-image-compression';
 import { useAuth } from '@/contexts/AuthContext';
-import { isHeicImage, normalizeImageFile } from '@/lib/utils';
+import { isHeicImage, normalizeImageFile, getAnioActual, formatearCodigoEquipo, extraerCodigoBase } from '@/lib/utils';
 
 // --- UI IMPORTS (SHADCN & LUCIDE) ---
 import {
@@ -85,6 +85,7 @@ export const FormularioEnvio: React.FC = () => {
   const [isLoadingBlocks, setIsLoadingBlocks] = useState(true);
 
   // --- ESTADOS VISTA 2: GESTIÓN DE EQUIPO (LÓGICA EDITAREQUIPOS) ---
+  const anioActual = getAnioActual();
   const [codigoEquipo, setCodigoEquipo] = useState('');
   const [metrologo, setMetrologo] = useState('');
   const [observaciones, setObservaciones] = useState('');
@@ -112,7 +113,7 @@ export const FormularioEnvio: React.FC = () => {
     }
   }, [user?.name]);
 
-  // --- EFECTO: cargar bloques recientes para la droplist (últimos 5) ---
+  // --- EFECTO: cargar bloques recientes para la droplist (últimos 10 creados o actualizados) ---
   useEffect(() => {
     const loadExistingBlocks = async () => {
       try {
@@ -163,7 +164,7 @@ export const FormularioEnvio: React.FC = () => {
 
     try {
       const nuevoBloque = await crearNuevoBloque(newDepartamento, newNombreCliente);
-      setExistingBlocks(prev => [nuevoBloque, ...prev.filter(b => b._id !== nuevoBloque._id)].slice(0, 5));
+      setExistingBlocks(prev => [nuevoBloque, ...prev.filter(b => b._id !== nuevoBloque._id)].slice(0, 10));
       setSelectedBlock({
         departamento: nuevoBloque.departamento,
         nombreCliente: nuevoBloque.nombreCliente
@@ -210,7 +211,7 @@ export const FormularioEnvio: React.FC = () => {
      LÓGICA VISTA 2: BÚSQUEDA Y EDICIÓN (OPTIMIZADA)
   ================================ */
   const buscarEquipo = async (codigo: string) => {
-    const codigoLimpio = codigo.trim();
+    const codigoLimpio = formatearCodigoEquipo(codigo, anioActual);
     if (!codigoLimpio) return;
 
     try {
@@ -227,7 +228,7 @@ export const FormularioEnvio: React.FC = () => {
         departamento: bloque.departamento
       });
       setEquipoData(reporte as IEquipoData);
-      setCodigoEquipo(reporte.codigoEquipo);
+      setCodigoEquipo(extraerCodigoBase(reporte.codigoEquipo, anioActual));
       setMetrologo(reporte.metrologo);
       setObservaciones(reporte.observaciones || '');
       setImagenesActuales(reporte.imagenesEquipo || []);
@@ -272,8 +273,9 @@ export const FormularioEnvio: React.FC = () => {
 
   const handleCodigoBlur = async () => {
     // Si el usuario escribió un código y aún no está en modo edición con ese mismo código
-    if (codigoEquipo.trim() && (!equipoData || equipoData.codigoEquipo !== codigoEquipo.trim())) {
-      await buscarEquipo(codigoEquipo);
+    const codigoCompleto = formatearCodigoEquipo(codigoEquipo, anioActual);
+    if (codigoCompleto && (!equipoData || equipoData.codigoEquipo !== codigoCompleto)) {
+      await buscarEquipo(codigoCompleto);
     }
   };
 
@@ -365,7 +367,7 @@ export const FormularioEnvio: React.FC = () => {
   };
 
   const handleEliminarReporte = async () => {
-    const codigo = codigoEquipo.trim();
+    const codigo = formatearCodigoEquipo(codigoEquipo, anioActual);
     if (!codigo) return;
 
     setLoading(true);
@@ -403,7 +405,7 @@ export const FormularioEnvio: React.FC = () => {
       return;
     }
 
-    const codigoActual = codigoEquipo.trim();
+    const codigoActual = formatearCodigoEquipo(codigoEquipo, anioActual);
     if (!codigoActual) {
       setError('El código de equipo es obligatorio.');
       return;
@@ -535,7 +537,7 @@ export const FormularioEnvio: React.FC = () => {
           </CardHeader>
           <CardContent className="px-3 pb-5 sm:px-6 sm:pb-6 space-y-4 sm:space-y-6">
 
-            {/* Selector de Bloque Existente (limitado a los 5 últimos creados) */}
+            {/* Selector de Bloque Existente (limitado a los 10 últimos creados o actualizados) */}
             <div className="space-y-1.5 sm:space-y-2">
               <Label className="text-xs sm:text-sm font-medium">Seleccionar Bloque Existente</Label>
               <Select onValueChange={(val: any) => {
@@ -629,16 +631,24 @@ export const FormularioEnvio: React.FC = () => {
             <div className="space-y-1.5 sm:space-y-2">
               <Label htmlFor="codigoEquipo" className="text-xs sm:text-sm font-medium">Código de Equipo</Label>
               <div className="flex gap-2">
-                <Input
-                  id="codigoEquipo"
-                  value={codigoEquipo}
-                  onChange={handleCodigoEquipoChange}
-                  onBlur={handleCodigoBlur}
-                  placeholder="Ej: 2121"
-                  disabled={loading}
-                  className="text-sm h-9 sm:h-10"
-                  required
-                />
+                <div className="flex flex-1 min-w-0">
+                  <Input
+                    id="codigoEquipo"
+                    value={codigoEquipo}
+                    onChange={handleCodigoEquipoChange}
+                    onBlur={handleCodigoBlur}
+                    placeholder="Ej: 2121"
+                    disabled={loading}
+                    className="text-sm h-9 sm:h-10 rounded-r-none border-r-0 focus-visible:z-10"
+                    required
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex items-center px-3 h-9 sm:h-10 rounded-r-md border border-input bg-slate-100 text-slate-600 text-sm font-medium select-none shrink-0"
+                  >
+                    -{anioActual}
+                  </span>
+                </div>
                 <Button
                   type="button"
                   variant="outline"

@@ -8,12 +8,14 @@ import { useNavigate } from "react-router-dom";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertCircle, CheckCircle2, Trash2 } from "lucide-react";
 import { buscarEquipoPorCodigo, eliminarEquipo } from "../services/api";
+import { getAnioActual, formatearCodigoEquipo } from "@/lib/utils";
 
 
 interface Props {
 }
 
 export function BuscarEquipo({}: Props) {
+  const anioActual = getAnioActual();
   const [codigoEquipo, setCodigoEquipo] = useState("");
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
@@ -23,13 +25,13 @@ export function BuscarEquipo({}: Props) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    const codigo = codigoEquipo.trim();
+    const codigo = formatearCodigoEquipo(codigoEquipo, anioActual);
     if (!codigo) return;
     navigate(`/editar-reportes?codigoEquipo=${encodeURIComponent(codigo)}`);
   };
 
   const handleEliminar = async () => {
-    const codigo = codigoEquipo.trim();
+    const codigo = formatearCodigoEquipo(codigoEquipo, anioActual);
     if (!codigo) return;
 
     const ok = window.confirm(
@@ -71,14 +73,23 @@ export function BuscarEquipo({}: Props) {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="codigo">Código de Equipo</Label>
-              <Input
-                id="codigo"
-                value={codigoEquipo}
-                onChange={(e) => setCodigoEquipo(e.target.value)}
-                placeholder="Ej: 1414"
-                required
-                disabled={loading}
-              />
+              <div className="flex">
+                <Input
+                  id="codigo"
+                  value={codigoEquipo}
+                  onChange={(e) => setCodigoEquipo(e.target.value)}
+                  placeholder="Ej: 1414"
+                  required
+                  disabled={loading}
+                  className="rounded-r-none border-r-0 focus-visible:z-10"
+                />
+                <span
+                  aria-hidden="true"
+                  className="inline-flex items-center px-3 h-10 rounded-r-md border border-input bg-slate-100 text-slate-600 text-sm font-medium select-none shrink-0"
+                >
+                  -{anioActual}
+                </span>
+              </div>
             </div>
 
             <Button type="submit" className="w-full gap-2" disabled={loading}>
