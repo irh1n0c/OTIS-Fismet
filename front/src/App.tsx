@@ -1,5 +1,5 @@
 // frontend/src/App.tsx
-import { BrowserRouter as Router, Route, Routes, Link, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Route, Routes, Link, Navigate, useLocation } from 'react-router-dom';
 import { FormularioEnvio } from './pages/Formulario';
 import { ListadoReportes } from './pages/ListadoReportes';
 import { GestionEquipos } from './pages/EditarEquipos';
@@ -15,10 +15,12 @@ import { FileText, ListChecks } from 'lucide-react';
 
 function AppContent() {
   const { user, logout } = useAuth();
+  const location = useLocation();
+  const showHeader = Boolean(user) && location.pathname !== '/login';
 
   return (
       <div className="App min-h-screen bg-white-100">
-        {/* HEADER: ELIMINAMOS max-w-7xl y mx-auto */}
+        {showHeader && (
         <header className="sticky top-0 z-50 bg-white shadow-sm py-4">
           {/* La navegación ocupa el 100% del ancho con padding horizontal */}
           <nav className="flex flex-col md:flex-row md:items-center md:justify-between px-4 sm:px-6 lg:px-8">
@@ -68,9 +70,10 @@ function AppContent() {
             </div>
           </nav>
         </header>
+        )}
 
         {/* MAIN: Espaciado responsivo optimizado para móviles (sin exceso de margen lateral) */}
-        <main className="px-2 py-3 sm:px-6 sm:py-6 lg:px-8">
+        <main className={showHeader ? 'px-2 py-3 sm:px-6 sm:py-6 lg:px-8' : ''}>
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/" element={<ProtectedRoute><FormularioEnvio /></ProtectedRoute>} />

@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiClient } from './api';
 
 export interface IUser {
   _id: string;
@@ -7,21 +7,17 @@ export interface IUser {
   avatar?: string;
 }
 
-const authClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
-});
-
-authClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
-
 export const getCurrentUser = async (): Promise<IUser> => {
-  const response = await authClient.get<{ user: IUser }>('/api/auth/user');
+  const response = await apiClient.get<{ user: IUser }>('/api/auth/user');
   return response.data.user;
 };
 
 export const logout = async (): Promise<void> => {
-  localStorage.removeItem('token');
+  try {
+    await apiClient.post('/api/auth/logout');
+  } catch {
+    // Ignorar errores de red o token expirado al cerrar sesión
+  } finally {
+    localStorage.removeItem('token');
+  }
 };

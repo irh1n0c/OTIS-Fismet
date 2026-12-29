@@ -1,66 +1,40 @@
 const express = require('express');
 const dotenv = require('dotenv');
 const cors = require('cors');
-const cookieParser = require('cookie-parser');
-const session = require('express-session');
 const passport = require('passport');
-const MongoStore = require('connect-mongo');
 const GoogleStrategy = require('passport-google-oauth20').Strategy;
 const connectDB = require('./config/db');
+const { isAllowlistConfigured, isEmailAllowed } = require('./config/authAllowlist');
 const User = require('./models/User');
+
+// Cargar variables de entorno antes de importar rutas que las usen
+dotenv.config();
+
+if (!process.env.JWT_SECRET) {
+  console.warn('ADVERTENCIA: JWT_SECRET no está definido. El login con Google no podrá emitir tokens.');
+}
+if (!isAllowlistConfigured()) {
+  console.warn('ADVERTENCIA: ALLOWED_EMAILS y ALLOWED_DOMAINS están vacíos. El acceso permanecerá bloqueado para todos los usuarios.');
+}
+
 const authRoutes = require('./routes/auth');
 const reportesRoutes = require('./routes/api/reportes');
 const { ensureAuth } = require('./middleware/auth');
-
-// Cargar variables de entorno
-dotenv.config();
 
 // Conectar a la base de datos
 connectDB();
 
 const app = express();
-const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
+const CLIENT_URL = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
+const SERVER_URL = (process.env.SERVER_URL || 'http://localhost:5000').replace(/\/$/, '');
 
 app.use(cors({
   origin: CLIENT_URL,
-  credentials: true,
 }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(cookieParser());
-
-app.use(
-  session({
-    secret: process.env.SESSION_SECRET || 'default_session_secret',
-    resave: false,
-    saveUninitialized: false,
-    store: MongoStore.create({
-      mongoUrl: process.env.MONGO_URI,
-      collectionName: 'sessions',
-    }),
-    cookie: {
-      maxAge: 1000 * 60 * 60 * 24,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'none', // para que no apunte a localhost en producción
-    },
-  })
-);
 
 app.use(passport.initialize());
-app.use(passport.session());
-
-passport.serializeUser((user, done) => {
-  done(null, user.id);
-});
-
-passport.deserializeUser(async (id, done) => {
-  try {
-    const user = await User.findById(id);
-    done(null, user);
-  } catch (error) {
-    done(error);
-  }
-});
 
 
 passport.use(
@@ -68,27 +42,45 @@ passport.use(
     {
       clientID: process.env.GOOGLE_CLIENT_ID,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-      callbackURL: `${process.env.SERVER_URL || 'http://localhost:5000'}/api/auth/google/callback`,
+      callbackURL: `${SERVER_URL}/api/auth/google/callback`,
     },
     async (accessToken, refreshToken, profile, done) => {
       try {
         const googleId = profile.id;
-        const email = profile.emails?.[0]?.value;
+        const primaryEmail = profile.emails?.[0];
+        const email = primaryEmail?.value?.trim().toLowerCase();
+        const isVerified = primaryEmail?.verified === true;
         const name = profile.displayName || profile.name?.givenName || 'Usuario Google';
         const avatar = profile.photos?.[0]?.value;
 
         if (!email) {
-          return done(new Error('No se pudo obtener el correo de Google')); 
+          return done(new Error('No se pudo obtener el correo de Google'));
+        }
+
+        if (!isVerified) {
+          return done(null, false, { message: 'email_not_verified' });
+        }
+
+        if (!isEmailAllowed(email)) {
+          return done(null, false, { message: 'email_not_allowed' });
         }
 
         let user = await User.findOne({ googleId });
         if (!user) {
-          user = await User.create({
-            googleId,
-            email,
-            name,
-            avatar,
-          });
+          user = await User.findOne({ email });
+          if (user) {
+            user.googleId = googleId;
+            user.name = name;
+            user.avatar = avatar;
+            await user.save();
+          } else {
+            user = await User.create({
+              googleId,
+              email,
+              name,
+              avatar,
+            });
+          }
         }
 
         done(null, user);

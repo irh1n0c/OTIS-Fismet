@@ -41,16 +41,17 @@ interface ISubirReporteResponse {
   bloque: IBloque; // El backend devuelve el 'bloque' actualizado
 }
 
-// --- CLIENTE AXIOS (Correcto como está) ---
+// --- CLIENTE AXIOS UNIFICADO ---
 
-export const API_URL = import.meta.env.VITE_API_URL || ''; // <-- Esto leerá lo que acabas de poner en Vercel
-// (Asegúrate de que esta sea la URL exacta que copiaste de Render, SIN barra al final)
+export const API_URL = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+// En DEV: dejamos baseURL vacío para que Vite proxy maneje /api (también desde móviles en LAN)
+// En PROD: usamos VITE_API_URL sin barra final (si está vacío, aplica el rewrite de vercel.json)
+export const API_BASE_URL = import.meta.env.DEV ? '' : API_URL;
+export const GOOGLE_AUTH_URL = `${API_BASE_URL}/api/auth/google`;
+export const UNAUTHORIZED_EVENT = 'auth:unauthorized';
 
-const apiClient = axios.create({
-  withCredentials: true,
-  // En DEV: dejamos baseURL vacío para que Vite proxy maneje /api
-  // En PROD: usamos VITE_API_URL (no hay proxy de Vite en build)
-  baseURL: import.meta.env.DEV ? '' : (API_URL ? API_URL.replace(/\/$/, '') : '')
+export const apiClient = axios.create({
+  baseURL: API_BASE_URL,
 });
 
 apiClient.interceptors.request.use((config) => {
@@ -58,6 +59,28 @@ apiClient.interceptors.request.use((config) => {
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error.response?.status;
+    const isUnauthorizedEmail =
+      status === 403 && error.response?.data?.code === 'UNAUTHORIZED_EMAIL';
+
+    if (status === 401 || isUnauthorizedEmail) {
+      const hadToken = Boolean(localStorage.getItem('token'));
+      localStorage.removeItem('token');
+      if (hadToken) {
+        window.dispatchEvent(
+          new CustomEvent(UNAUTHORIZED_EVENT, {
+            detail: { error: isUnauthorizedEmail ? 'unauthorized_email' : 'session_expired' },
+          })
+        );
+      }
+    }
+    return Promise.reject(error);
+  }
+);
 
 export const subirReporte = async (formData: FormData): Promise<ISubirReporteResponse> => {
   // El tipo de respuesta ahora es ISubirReporteResponse

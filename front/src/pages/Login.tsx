@@ -1,5 +1,16 @@
+import { Navigate, useSearchParams } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useAuth } from '@/contexts/AuthContext';
+import { GOOGLE_AUTH_URL } from '@/services/api';
+
+const ERROR_MESSAGES: Record<string, string> = {
+  auth_failed: 'No se pudo iniciar sesión con Google. Inténtalo de nuevo.',
+  session_expired: 'Tu sesión ha expirado. Inicia sesión nuevamente.',
+  unauthorized_email: 'Tu cuenta de Google no está autorizada para acceder a esta aplicación.',
+  email_not_verified: 'Tu correo de Google no está verificado.',
+};
 
 const GoogleIcon = () => (
   <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -11,8 +22,28 @@ const GoogleIcon = () => (
 );
 
 export const Login: React.FC = () => {
+  const { user, loading } = useAuth();
+  const [searchParams] = useSearchParams();
+  const errorParam = searchParams.get('error');
+  const errorMessage = errorParam
+    ? (ERROR_MESSAGES[errorParam] || 'Ocurrió un error al iniciar sesión. Inténtalo de nuevo.')
+    : null;
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="mr-3 h-6 w-6 animate-spin" />
+        Cargando sesión...
+      </div>
+    );
+  }
+
+  if (user) {
+    return <Navigate to="/" replace />;
+  }
+
   return (
-    <div className=" place-items-center bg-white px-0 py-4 sm:px-6 sm:py-14">
+    <div className="grid min-h-screen place-items-center bg-white px-0 py-4 sm:px-6 sm:py-14">
       <Card className="w-full max-w-full rounded-[28px] border border-slate-200 bg-slate-50 px-0 py-0 shadow-xl shadow-slate-200/40 sm:max-w-xl md:max-w-2xl">
         <CardHeader className="space-y-2 px-6 pt-8 text-center sm:px-10">
           <CardTitle className="text-3xl sm:text-4xl font-light text-slate-600">
@@ -24,11 +55,20 @@ export const Login: React.FC = () => {
         </CardHeader>
 
         <CardContent className="space-y-3 px-3 pb-6 sm:px-10">
+          {errorMessage && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-center text-sm text-red-700"
+            >
+              {errorMessage}
+            </div>
+          )}
+
           <div className="rounded-[26px] bg-white px-3 py-3 shadow-sm shadow-slate-200/50 sm:px-6">
             <Button
               className="flex w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 text-sm font-light text-slate-900 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-50 sm:text-base"
               onClick={() => {
-                window.location.href = `${import.meta.env.VITE_API_URL}/api/auth/google`;
+                window.location.href = GOOGLE_AUTH_URL;
               }}
             >
               <GoogleIcon />
