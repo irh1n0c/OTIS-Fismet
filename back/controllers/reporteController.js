@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Bloque = require('../models/MongoModelo');
 
 /**
@@ -356,5 +357,107 @@ exports.crearBloqueVacio = async (req, res) => {
       return res.status(400).json({ msg: 'Este bloque ya existe.' });
     }
     res.status(500).send('Error del Servidor');
+  }
+};
+
+/**
+ * @desc    Actualizar lugar (departamento) y cliente (nombreCliente) de un bloque
+ * @route   PATCH /api/reportes/bloque/:bloqueId
+ */
+exports.actualizarBloque = async (req, res) => {
+  try {
+    const { bloqueId } = req.params;
+    const departamento = typeof req.body.departamento === 'string' ? req.body.departamento.trim() : '';
+    const nombreCliente = typeof req.body.nombreCliente === 'string' ? req.body.nombreCliente.trim() : '';
+
+    if (!mongoose.Types.ObjectId.isValid(bloqueId)) {
+      return res.status(400).json({ msg: 'ID de bloque inválido.' });
+    }
+
+    if (!departamento || !nombreCliente) {
+      return res.status(400).json({ msg: 'El lugar y el cliente son obligatorios.' });
+    }
+
+    const duplicado = await Bloque.findOne({
+      _id: { $ne: bloqueId },
+      departamento,
+      nombreCliente,
+    });
+    if (duplicado) {
+      return res.status(400).json({ msg: 'Ya existe otro bloque con ese lugar y cliente.' });
+    }
+
+    const bloqueActualizado = await Bloque.findByIdAndUpdate(
+      bloqueId,
+      { $set: { departamento, nombreCliente } },
+      { new: true }
+    );
+
+    if (!bloqueActualizado) {
+      return res.status(404).json({ msg: 'Bloque no encontrado.' });
+    }
+
+    res.status(200).json({
+      msg: 'Bloque actualizado exitosamente',
+      bloque: bloqueActualizado,
+    });
+  } catch (err) {
+    console.error('Error actualizando bloque:', err);
+    if (err.code === 11000) {
+      return res.status(400).json({ msg: 'Ya existe otro bloque con ese lugar y cliente.' });
+    }
+    if (err.name === 'ValidationError') {
+      const messages = Object.values(err.errors).map((val) => val.message);
+      return res.status(400).json({ msg: messages.join(', ') });
+    }
+    res.status(500).json({ msg: 'Error del Servidor', error: err.message });
+  }
+};
+
+/**
+ * @desc    Eliminar un bloque y sus imágenes asociadas en R2
+ * @route   DELETE /api/reportes/bloque/:bloqueId
+ */
+exports.eliminarBloque = async (req, res) => {
+  try {
+    const { bloqueId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(bloqueId)) {
+      return res.status(400).json({ msg: 'ID de bloque inválido.' });
+    }
+
+    const bloque = await Bloque.findById(bloqueId);
+    if (!bloque) {
+      return res.status(404).json({ msg: 'Bloque no encontrado.' });
+    }
+
+    const imagenesAEliminar = [];
+    for (const reporte of bloque.reportes || []) {
+      for (const img of reporte.imagenesEquipo || []) {
+        const ref = img.url || img.public_id;
+        if (ref) imagenesAEliminar.push(ref);
+      }
+    }
+
+    if (imagenesAEliminar.length > 0) {
+      const { deleteFromR2 } = require('../config/r2.js');
+      const resultados = await Promise.allSettled(
+        imagenesAEliminar.map((ref) => deleteFromR2(ref))
+      );
+      const fallos = resultados.filter((r) => r.status === 'rejected');
+      if (fallos.length > 0) {
+        console.warn(`Advertencia: ${fallos.length}/${imagenesAEliminar.length} imágenes no pudieron eliminarse de R2 al borrar el bloque ${bloqueId}.`);
+      }
+    }
+
+    await bloque.deleteOne();
+
+    res.status(200).json({
+      msg: 'Bloque eliminado correctamente',
+      bloqueId,
+    });
+  } catch (err) {
+    console.error('Error eliminando bloque:', err);
+    res.status(500).json({ msg: 'Error del Servidor' });
   }
 };

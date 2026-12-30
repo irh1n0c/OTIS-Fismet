@@ -5,6 +5,8 @@ import {
   obtenerBloquesRecientes,
   anadirImagenesReporte,
   crearNuevoBloque,
+  actualizarBloque,
+  eliminarBloque,
   actualizarEquipo,
   buscarEquipoPorCodigo,
   eliminarEquipo,
@@ -53,15 +55,25 @@ import {
   User,
   Trash2,
   MoreVertical,
+  Pencil,
   Search,
   Eraser
 } from "lucide-react";
 
 // --- INTERFACES ---
 interface ISelectedBlock {
+  _id: string;
   departamento: string;
   nombreCliente: string;
+  reportesCount?: number;
 }
+
+const sanitizeBlockField = (str: string): string => {
+  return str
+    .replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ\s]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
 
 interface IEquipoData {
   _id: string;
@@ -106,6 +118,15 @@ export const FormularioEnvio: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  // --- ESTADOS EDITAR / ELIMINAR BLOQUE ---
+  const [isEditBlockOpen, setIsEditBlockOpen] = useState(false);
+  const [editDepartamento, setEditDepartamento] = useState('');
+  const [editNombreCliente, setEditNombreCliente] = useState('');
+  const [editBlockError, setEditBlockError] = useState<string | null>(null);
+  const [isUpdatingBlock, setIsUpdatingBlock] = useState(false);
+  const [isDeleteBlockOpen, setIsDeleteBlockOpen] = useState(false);
+  const [isDeletingBlock, setIsDeletingBlock] = useState(false);
+
   // --- EFECTO: inicializar metrólogo con el usuario actual ---
   useEffect(() => {
     if (user?.name) {
@@ -145,15 +166,8 @@ export const FormularioEnvio: React.FC = () => {
     const rawDepartamento = (e.target as any).departamento.value;
     const rawNombreCliente = (e.target as any).nombreCliente.value;
 
-    const sanitizeInput = (str: string): string => {
-      return str
-        .replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ\s]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-    };
-
-    const newDepartamento = sanitizeInput(rawDepartamento);
-    const newNombreCliente = sanitizeInput(rawNombreCliente);
+    const newDepartamento = sanitizeBlockField(rawDepartamento);
+    const newNombreCliente = sanitizeBlockField(rawNombreCliente);
 
     if (!newDepartamento || !newNombreCliente) {
       setError('El departamento y el nombre del cliente son obligatorios.');
@@ -166,8 +180,10 @@ export const FormularioEnvio: React.FC = () => {
       const nuevoBloque = await crearNuevoBloque(newDepartamento, newNombreCliente);
       setExistingBlocks(prev => [nuevoBloque, ...prev.filter(b => b._id !== nuevoBloque._id)].slice(0, 10));
       setSelectedBlock({
+        _id: nuevoBloque._id,
         departamento: nuevoBloque.departamento,
-        nombreCliente: nuevoBloque.nombreCliente
+        nombreCliente: nuevoBloque.nombreCliente,
+        reportesCount: nuevoBloque.reportes?.length || 0,
       });
       resetFormEquipo();
     } catch (err: any) {
@@ -175,6 +191,88 @@ export const FormularioEnvio: React.FC = () => {
       setError('Error al crear el bloque.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const openEditBlockModal = () => {
+    if (!selectedBlock) return;
+    setEditDepartamento(selectedBlock.departamento);
+    setEditNombreCliente(selectedBlock.nombreCliente);
+    setEditBlockError(null);
+    setIsEditBlockOpen(true);
+  };
+
+  const handleUpdateBlock = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!selectedBlock) return;
+
+    const newDepartamento = sanitizeBlockField(editDepartamento);
+    const newNombreCliente = sanitizeBlockField(editNombreCliente);
+
+    if (!newDepartamento || !newNombreCliente) {
+      setEditBlockError('El lugar y el cliente son obligatorios.');
+      return;
+    }
+
+    setIsUpdatingBlock(true);
+    setEditBlockError(null);
+    setError(null);
+
+    try {
+      const bloqueActualizado = await actualizarBloque(
+        selectedBlock._id,
+        newDepartamento,
+        newNombreCliente
+      );
+      setSelectedBlock(prev => prev ? {
+        ...prev,
+        departamento: bloqueActualizado.departamento,
+        nombreCliente: bloqueActualizado.nombreCliente,
+        reportesCount: bloqueActualizado.reportes?.length ?? prev.reportesCount,
+      } : null);
+      setExistingBlocks(prev =>
+        prev.map(b => b._id === bloqueActualizado._id ? bloqueActualizado : b)
+      );
+      setBloqueData(prev => prev && prev._id === bloqueActualizado._id ? {
+        ...prev,
+        departamento: bloqueActualizado.departamento,
+        nombreCliente: bloqueActualizado.nombreCliente,
+      } : prev);
+      setIsEditBlockOpen(false);
+      setSuccess('Bloque actualizado correctamente.');
+    } catch (err: any) {
+      const msg = err.response?.data?.msg || err.message || 'Error al actualizar el bloque.';
+      setEditBlockError(msg);
+    } finally {
+      setIsUpdatingBlock(false);
+    }
+  };
+
+  const handleDeleteBlock = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    if (!selectedBlock) return;
+
+    const deletedId = selectedBlock._id;
+    const deletedName = selectedBlock.nombreCliente;
+    setIsDeletingBlock(true);
+    setError(null);
+
+    try {
+      await eliminarBloque(deletedId);
+      setIsDeleteBlockOpen(false);
+      setExistingBlocks(prev => prev.filter(b => b._id !== deletedId));
+      setSelectedBlock(null);
+      resetFormEquipo();
+      setSuccess(`Bloque "${deletedName}" eliminado correctamente.`);
+      obtenerBloquesRecientes(10)
+        .then(res => setExistingBlocks(res.slice(0, 10)))
+        .catch(() => {});
+    } catch (err: any) {
+      const msg = err.response?.data?.msg || err.message || 'Error al eliminar el bloque.';
+      setIsDeleteBlockOpen(false);
+      setError(msg);
+    } finally {
+      setIsDeletingBlock(false);
     }
   };
 
@@ -470,7 +568,17 @@ export const FormularioEnvio: React.FC = () => {
         );
 
         // Refrescar bloques recientes
-        obtenerBloquesRecientes(10).then(response => setExistingBlocks(response.slice(0, 10)));
+        obtenerBloquesRecientes(10).then(response => {
+          const recientes = response.slice(0, 10);
+          setExistingBlocks(recientes);
+          const actualizado = recientes.find(b => b._id === selectedBlock._id);
+          if (actualizado) {
+            setSelectedBlock(prev => prev ? {
+              ...prev,
+              reportesCount: actualizado.reportes?.length ?? prev.reportesCount,
+            } : null);
+          }
+        });
 
       } else {
         // ========== MODO CREACIÓN NUEVO REPORTE ==========
@@ -510,7 +618,17 @@ export const FormularioEnvio: React.FC = () => {
         setSuccess(`¡Reporte del equipo "${codigoActual}" guardado exitosamente!`);
 
         // Refrescar bloques recientes
-        obtenerBloquesRecientes(10).then(response => setExistingBlocks(response.slice(0, 10)));
+        obtenerBloquesRecientes(10).then(response => {
+          const recientes = response.slice(0, 10);
+          setExistingBlocks(recientes);
+          const actualizado = recientes.find(b => b._id === selectedBlock._id);
+          if (actualizado) {
+            setSelectedBlock(prev => prev ? {
+              ...prev,
+              reportesCount: actualizado.reportes?.length ?? prev.reportesCount,
+            } : null);
+          }
+        });
       }
     } catch (err: any) {
       console.error("Error del servidor:", err);
@@ -540,9 +658,15 @@ export const FormularioEnvio: React.FC = () => {
             {/* Selector de Bloque Existente (limitado a los 10 últimos creados o actualizados) */}
             <div className="space-y-1.5 sm:space-y-2">
               <Label className="text-xs sm:text-sm font-medium">Seleccionar Bloque Existente</Label>
-              <Select onValueChange={(val: any) => {
-                const [dep, nom] = val.split('|');
-                setSelectedBlock({ departamento: dep, nombreCliente: nom });
+              <Select onValueChange={(bloqueId: string) => {
+                const bloque = existingBlocks.find(b => b._id === bloqueId);
+                if (!bloque) return;
+                setSelectedBlock({
+                  _id: bloque._id,
+                  departamento: bloque.departamento,
+                  nombreCliente: bloque.nombreCliente,
+                  reportesCount: bloque.reportes?.length || 0,
+                });
                 resetFormEquipo();
               }}>
                 <SelectTrigger className="h-10 text-sm">
@@ -550,7 +674,7 @@ export const FormularioEnvio: React.FC = () => {
                 </SelectTrigger>
                 <SelectContent>
                   {existingBlocks.slice(0, 10).map((bloque) => (
-                    <SelectItem key={bloque._id} value={`${bloque.departamento}|${bloque.nombreCliente}`}>
+                    <SelectItem key={bloque._id} value={bloque._id}>
                       <span className="font-medium">{bloque.nombreCliente}</span>
                       <span className="text-xs text-slate-500 ml-2">({bloque.departamento})</span>
                     </SelectItem>
@@ -587,6 +711,14 @@ export const FormularioEnvio: React.FC = () => {
               </Button>
             </form>
 
+            {success && (
+              <Alert className="border-green-500 bg-green-50 text-green-900 py-2.5 px-3">
+                <CheckCircle2 className="h-4 w-4 !text-green-600 shrink-0" />
+                <AlertTitle className="text-xs sm:text-sm font-semibold">¡Éxito!</AlertTitle>
+                <AlertDescription className="text-xs">{success}</AlertDescription>
+              </Alert>
+            )}
+
             {error && (
               <Alert variant="destructive" className="py-2.5 px-3">
                 <AlertCircle className="h-4 w-4" />
@@ -610,17 +742,57 @@ export const FormularioEnvio: React.FC = () => {
 
         {/* Cabecera del Bloque */}
         <CardHeader className="bg-stone-50/70 border-b px-3.5 py-3 sm:px-6 sm:py-4">
-          <div className="flex justify-between items-center sm:items-start gap-2">
-            <div className="min-w-0 flex-1">
+          <div className="flex justify-between items-center gap-3">
+            <div className="min-w-0 flex-1 text-left">
               <CardDescription className="text-xs text-slate-500 font-medium">Trabajando en:</CardDescription>
               <CardTitle className="text-base sm:text-xl text-slate-800 truncate leading-snug mt-0.5">{selectedBlock.nombreCliente}</CardTitle>
-              <p className="text-xs sm:text-sm text-slate-500 flex items-center mt-0.5 truncate">
-                <MapPin className="w-3.5 h-3.5 mr-1 shrink-0 text-slate-400" /> {selectedBlock.departamento}
+              <p className="text-xs sm:text-sm text-slate-500 flex items-center mt-0.5">
+                <MapPin className="w-3.5 h-3.5 mr-1 shrink-0 text-slate-400" />
+                <span className="truncate">{selectedBlock.departamento}</span>
               </p>
             </div>
-            <Button variant="outline" size="sm" onClick={changeBlock} className="text-xs h-7 sm:h-8 px-2.5 sm:px-3 shrink-0 whitespace-nowrap">
-              Cambiar Bloque
-            </Button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Button variant="outline" size="sm" onClick={changeBlock} className="text-xs h-7 sm:h-8 px-2.5 sm:px-3 whitespace-nowrap">
+                Cambiar Bloque
+              </Button>
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Opciones del bloque"
+                    className="h-7 w-7 sm:h-8 sm:w-8 shrink-0"
+                  >
+                    <MoreVertical className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  className="w-52"
+                  onCloseAutoFocus={(e) => e.preventDefault()}
+                >
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setTimeout(() => openEditBlockModal(), 0);
+                    }}
+                    className="cursor-pointer"
+                  >
+                    <Pencil className="mr-2 h-4 w-4" />
+                    Editar lugar y cliente
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setTimeout(() => setIsDeleteBlockOpen(true), 0);
+                    }}
+                    className="cursor-pointer text-red-600 focus:text-red-600 focus:bg-red-50"
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Eliminar bloque
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
         </CardHeader>
 
@@ -962,6 +1134,107 @@ export const FormularioEnvio: React.FC = () => {
           </CardFooter>
         )}
       </Card>
+
+      {/* Modal: Editar lugar y cliente del bloque */}
+      <AlertDialog
+        open={isEditBlockOpen}
+        onOpenChange={(open) => {
+          if (!isUpdatingBlock) setIsEditBlockOpen(open);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Editar bloque</AlertDialogTitle>
+            <AlertDialogDescription>
+              Corrige el lugar/departamento y el nombre del cliente. Los reportes existentes se conservarán.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <form onSubmit={handleUpdateBlock} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="editDepartamento" className="text-sm font-medium">Lugar / Departamento</Label>
+              <div className="relative">
+                <MapPin className="absolute left-2.5 top-3 h-4 w-4 text-slate-400" />
+                <Input
+                  id="editDepartamento"
+                  value={editDepartamento}
+                  onChange={(e) => setEditDepartamento(e.target.value)}
+                  disabled={isUpdatingBlock}
+                  className="pl-8"
+                  placeholder="Ej: Lima"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="editNombreCliente" className="text-sm font-medium">Cliente / Clínica</Label>
+              <div className="relative">
+                <User className="absolute left-2.5 top-3 h-4 w-4 text-slate-400" />
+                <Input
+                  id="editNombreCliente"
+                  value={editNombreCliente}
+                  onChange={(e) => setEditNombreCliente(e.target.value)}
+                  disabled={isUpdatingBlock}
+                  className="pl-8"
+                  placeholder="Ej: Clínica San Pablo"
+                  required
+                />
+              </div>
+            </div>
+
+            {editBlockError && (
+              <Alert variant="destructive" className="py-2.5 px-3">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription className="text-xs">{editBlockError}</AlertDescription>
+              </Alert>
+            )}
+
+            <AlertDialogFooter>
+              <AlertDialogCancel type="button" disabled={isUpdatingBlock}>
+                Cancelar
+              </AlertDialogCancel>
+              <Button type="submit" disabled={isUpdatingBlock}>
+                {isUpdatingBlock && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Guardar cambios
+              </Button>
+            </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Modal: Confirmar eliminación del bloque */}
+      <AlertDialog
+        open={isDeleteBlockOpen}
+        onOpenChange={(open) => {
+          if (!isDeletingBlock) setIsDeleteBlockOpen(open);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar bloque?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Estás a punto de eliminar el bloque <strong>{selectedBlock.nombreCliente}</strong> ({selectedBlock.departamento}).{' '}
+              {(existingBlocks.find(b => b._id === selectedBlock._id)?.reportes?.length ?? selectedBlock.reportesCount ?? 0) > 0
+                ? `Este bloque tiene ${existingBlocks.find(b => b._id === selectedBlock._id)?.reportes?.length ?? selectedBlock.reportesCount ?? 0} reporte(s) que también se eliminarán junto con sus imágenes de forma permanente.`
+                : 'Esta acción no se puede deshacer.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeletingBlock}>
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteBlock}
+              disabled={isDeletingBlock}
+              className="bg-red-600 hover:bg-red-700 focus:ring-red-600"
+            >
+              {isDeletingBlock && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Eliminar bloque
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

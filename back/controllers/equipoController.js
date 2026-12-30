@@ -43,11 +43,18 @@ exports.actualizarEquipo = async (req, res) => {
     // Eliminar imágenes si es necesario
     if (imagenesAEliminar && Array.isArray(imagenesAEliminar) && imagenesAEliminar.length > 0) {
       const { deleteFromR2 } = require('../config/r2.js');
-      
-      // Eliminar de R2
-      await Promise.all(
-        imagenesAEliminar.map(publicId => deleteFromR2(publicId, 'reportes-otis'))
+      const imagenesObjs = reporte.imagenesEquipo.filter(
+        img => imagenesAEliminar.includes(img.public_id)
       );
+
+      // Eliminar de R2 usando url (incluye carpeta reportes-otis/) con fallback a public_id
+      const resultados = await Promise.allSettled(
+        imagenesObjs.map(img => deleteFromR2(img.url || img.public_id))
+      );
+      const fallos = resultados.filter(r => r.status === 'rejected');
+      if (fallos.length > 0) {
+        console.warn(`Advertencia: ${fallos.length}/${imagenesObjs.length} imágenes no pudieron eliminarse de R2 al actualizar el equipo ${reporteId}.`);
+      }
 
       // Eliminar del array de imágenes
       reporte.imagenesEquipo = reporte.imagenesEquipo.filter(
@@ -93,12 +100,16 @@ exports.eliminarEquipo = async (req, res) => {
       return res.status(404).json({ msg: 'Equipo no encontrado' });
     }
 
-    // Eliminar las imágenes de R2 (opcional, pero recomendado)
+    // Eliminar las imágenes de R2 usando url (incluye carpeta reportes-otis/) con fallback a public_id
     if (reporte.imagenesEquipo && reporte.imagenesEquipo.length > 0) {
       const { deleteFromR2 } = require('../config/r2.js');
-      await Promise.all(
-        reporte.imagenesEquipo.map(img => deleteFromR2(img.public_id, 'reportes-otis'))
+      const resultados = await Promise.allSettled(
+        reporte.imagenesEquipo.map(img => deleteFromR2(img.url || img.public_id))
       );
+      const fallos = resultados.filter(r => r.status === 'rejected');
+      if (fallos.length > 0) {
+        console.warn(`Advertencia: ${fallos.length}/${reporte.imagenesEquipo.length} imágenes no pudieron eliminarse de R2 al eliminar el equipo ${reporteId}.`);
+      }
     }
 
     // Eliminar el reporte del array

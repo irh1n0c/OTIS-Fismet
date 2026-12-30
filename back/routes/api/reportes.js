@@ -2,7 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const upload = require('../../config/multer'); 
-const { crearReporte, obtenerReportes, actualizarImagenesReporte, crearBloqueVacio, obtenerBloquesRecientes } = require('../../controllers/reporteController');
+const { crearReporte, obtenerReportes, actualizarImagenesReporte, crearBloqueVacio, actualizarBloque, eliminarBloque, obtenerBloquesRecientes } = require('../../controllers/reporteController');
 const { actualizarEquipo, eliminarEquipo, obtenerEquipo, buscarEquipoPorCodigo } = require('../../controllers/equipoController');
 const multer = require('multer'); 
 
@@ -20,7 +20,7 @@ function handleUploadErrors(err, req, res, next) {
     }
     return res.status(400).json({ msg });
   } else if (err) {
-    console.error("¡ERROR ATRAPADO! (Cloudinary o Desconocido):", err);
+    console.error("¡ERROR ATRAPADO! (R2 o Desconocido):", err);
     return res.status(500).json({ 
       msg: `Error al subir la imagen: ${err.message}`, 
       error_completo: err 
@@ -63,6 +63,14 @@ router.get('/buscar/:codigoEquipo', buscarEquipoPorCodigo);
 // @route   POST /api/reportes/bloque
 // @desc    Crear un bloque vacío
 router.post('/bloque', crearBloqueVacio);
+
+// @route   PATCH /api/reportes/bloque/:bloqueId
+// @desc    Actualizar lugar y cliente de un bloque
+router.patch('/bloque/:bloqueId', actualizarBloque);
+
+// @route   DELETE /api/reportes/bloque/:bloqueId
+// @desc    Eliminar un bloque y sus reportes/imágenes
+router.delete('/bloque/:bloqueId', eliminarBloque);
 
 // @route   PATCH /api/reportes/imagenes
 // @desc    Añadir más imágenes a un reporte existente

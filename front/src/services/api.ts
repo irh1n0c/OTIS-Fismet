@@ -146,6 +146,27 @@ export const crearNuevoBloque = async (departamento: string, nombreCliente: stri
   return response.data.bloque;
 };
 
+export const actualizarBloque = async (
+  bloqueId: string,
+  departamento: string,
+  nombreCliente: string
+): Promise<IBloque> => {
+  const response = await apiClient.patch<{ msg: string; bloque: IBloque }>(
+    `/api/reportes/bloque/${bloqueId}`,
+    { departamento, nombreCliente }
+  );
+  return response.data.bloque;
+};
+
+export const eliminarBloque = async (
+  bloqueId: string
+): Promise<{ msg: string; bloqueId: string }> => {
+  const response = await apiClient.delete<{ msg: string; bloqueId: string }>(
+    `/api/reportes/bloque/${bloqueId}`
+  );
+  return response.data;
+};
+
 /**
  * Actualiza los campos de un equipo (reporte) existente
  */

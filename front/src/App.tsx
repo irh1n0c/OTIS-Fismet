@@ -73,7 +73,7 @@ function AppContent() {
         )}
 
         {/* MAIN: Espaciado responsivo optimizado para móviles (sin exceso de margen lateral) */}
-        <main className={showHeader ? 'px-2 py-3 sm:px-6 sm:py-6 lg:px-8' : ''}>
+        <main className={showHeader ? 'px-1 py-2 sm:px-6 sm:py-6 lg:px-8' : ''}>
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/" element={<ProtectedRoute><FormularioEnvio /></ProtectedRoute>} />
